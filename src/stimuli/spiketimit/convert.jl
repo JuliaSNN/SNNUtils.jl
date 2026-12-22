@@ -1,5 +1,5 @@
 # Conversion of SpikeTimit data (Float64, s) to SNNModels stimuli and SNNUtils sequences
-# (Float32, ms).
+# (Float64, ms; `to_snn_spiketimes` gives the Float32 `Spiketimes` format of SNNModels).
 
 """
     to_snn_spiketimes(st) -> SNNModels.Spiketimes
@@ -28,9 +28,9 @@ end
     spiketime_parameter(st; delay::Real = 0.0) -> SNNModels.SpikeTimeStimulusParameter
     spiketime_parameter(seq::NamedTuple{(:ft, :neurons)}; delay::Real = 0.0) -> SNNModels.SpikeTimeStimulusParameter
 
-Build the parameter of an `SNNModels.SpikeTimeStimulus` from SpikeTimit spikes: `Float32` spike
-times in ms, sorted by time (the order of equal times is unspecified), each with its input
-neuron (the channel index, 1-based).
+Build the parameter of an `SNNModels.SpikeTimeStimulus` from SpikeTimit spikes: `Float64` spike
+times in ms (`t * 1000`, `delay` added in `Float64`), sorted by time (the order of equal times is
+unspecified), each with its input neuron (the channel index, 1-based).
 
 # Arguments
 - `st`: spike trains (s) of one sample; neuron `c` fires at the times of `st[c]`.
@@ -39,7 +39,7 @@ neuron (the channel index, 1-based).
 - `delay::Real = 0.0`: added to every spike time (ms).
 
 # Returns
-- `SNNModels.SpikeTimeStimulusParameter{Vector{Float32},Vector{Int}}`.
+- `SNNModels.SpikeTimeStimulusParameter{Vector{Float64},Vector{Int}}`.
 
 Throws an `ArgumentError` for a neuron id `< 1` in `seq`.
 
@@ -62,28 +62,38 @@ stim = SNNModels.SpikeTimeStimulus(E, :ge; param = spiketime_parameter(spikes),
 See also [`to_snn_spiketimes`](@ref), [`to_sequence`](@ref).
 """
 function spiketime_parameter(st::_Sample; delay::Real = 0.0)
-    param = SNNModels.SpikeTimeParameter(to_snn_spiketimes(st))
-    delay != 0 && SNNModels.shift_spikes!(param, delay)
-    return param
+    times = Float64[]
+    neurons = Int[]
+    for (channel, train) in enumerate(st), t in train
+        push!(times, t * S_TO_MS + _ms(delay))
+        push!(neurons, channel)
+    end
+    return _sorted_spike_parameter(times, neurons)
 end
 
 function spiketime_parameter(seq::NamedTuple{(:ft, :neurons)}; delay::Real = 0.0)
-    times = Float32[]
+    times = Float64[]
     neurons = Int[]
     for (t, ns) in zip(seq.ft, seq.neurons), n in ns
         n >= 1 || throw(ArgumentError("spiketime_parameter: neuron ids must be >= 1, got $(n)"))
-        push!(times, Float32(t * S_TO_MS))
+        push!(times, t * S_TO_MS + _ms(delay))
         push!(neurons, n)
     end
-    param = SNNModels.SpikeTimeParameter(times, neurons)
-    delay != 0 && SNNModels.shift_spikes!(param, delay)
-    return param
+    return _sorted_spike_parameter(times, neurons)
+end
+
+# Parameter of a SpikeTimeStimulus from unsorted Float64 times (ms): sorted by time and passed to
+# the keyword constructor, which keeps the Float64 vector (the positional constructors narrow it
+# to Float32, which is coarser than 0.1 ms beyond 2^20 ms).
+function _sorted_spike_parameter(times::Vector{Float64}, neurons::Vector{Int})
+    order = sortperm(times)
+    return SNNModels.SpikeTimeParameter(; spiketimes = times[order], neurons = neurons[order])
 end
 
 """
-    ms_intervals(trans::Transcription{<:AbstractFloat}) -> Vector{Vector{Float32}}
+    ms_intervals(trans::Transcription{<:AbstractFloat}) -> Vector{Vector{Float64}}
 
-Return every interval of `trans` (s) as `[t0, t1]` in ms (`Float32`), the interval format of
+Return every interval of `trans` (s) as `[t0, t1]` in ms (`Float64`), the interval format of
 SNNUtils (`sign_intervals`) and `SNNModels.set_intervals!`.
 
 # Examples
@@ -95,15 +105,14 @@ ms_intervals(Transcription([(0.1, 0.25)], ["she"]))   # [[100.0, 250.0]]
 See also [`label_intervals`](@ref).
 """
 function ms_intervals(trans::Transcription{<:AbstractFloat})
-    return Vector{Float32}[Float32[Float32(a * S_TO_MS), Float32(b * S_TO_MS)]
-                           for (a, b) in trans.intervals]
+    return Vector{Float64}[Float64[a * S_TO_MS, b * S_TO_MS] for (a, b) in trans.intervals]
 end
 
 """
-    label_intervals(trans::Transcription{<:AbstractFloat}, label) -> Vector{Vector{Float32}}
+    label_intervals(trans::Transcription{<:AbstractFloat}, label) -> Vector{Vector{Float64}}
 
 Return the intervals of `label` (a `String` or `Symbol`) in `trans` as `[t0, t1]` in ms
-(`Float32`), in order; empty if the label is absent. Same format as SNNUtils `sign_intervals`:
+(`Float64`), in order; empty if the label is absent. Same format as SNNUtils `sign_intervals`:
 use it to set the active intervals of stimuli or to select the activity during a word.
 
 # Examples
@@ -113,7 +122,7 @@ julia> using SNNUtils.SpikeTimit
 julia> t = Transcription([(0.1, 0.25), (0.3, 0.5)], ["she", "had"]);
 
 julia> label_intervals(t, :had)
-1-element Vector{Vector{Float32}}:
+1-element Vector{Vector{Float64}}:
  [300.0, 500.0]
 ```
 
@@ -121,7 +130,7 @@ See also [`ms_intervals`](@ref), [`to_sequence`](@ref).
 """
 function label_intervals(trans::Transcription{<:AbstractFloat}, label::Union{AbstractString,Symbol})
     l = string(label)
-    return Vector{Float32}[Float32[Float32(a * S_TO_MS), Float32(b * S_TO_MS)]
+    return Vector{Float64}[Float64[a * S_TO_MS, b * S_TO_MS]
                            for ((a, b), s) in zip(trans.intervals, trans.signs) if s == l]
 end
 
@@ -202,8 +211,8 @@ functions (`sign_intervals`, `merge_intervals`, `all_intervals`, `sequence_end`,
 Each word becomes a run of elements `(word, phone, duration)`: one per phone, plus `(word, :_)`
 elements for the gaps between phones. Every word is preceded by a silence element `(:_, :_)`
 (also of zero duration, so that repeated words stay separate presentations) and the sequence
-ends with a silence of `tail` s. Durations are converted to `Float32` ms; onsets and offsets
-are their cumulative sums (Float32 accumulation: drift < 1e-3 ms for sequences < 100 s).
+ends with a silence of `tail` s. Durations are in ms (`Float64`); onsets and offsets are their
+cumulative sums, accumulated in `Float64`.
 
 # Arguments
 - `trans::Transcriptions{Float64}`: words and phones (s), e.g. from
@@ -246,9 +255,9 @@ function to_sequence(trans::Transcriptions{Float64}; tail::Real = 0.0)
     elements = _sequence_elements(trans, Float64(tail))
     words = Symbol[e[1] for e in elements]
     phonemes = Symbol[e[2] for e in elements]
-    durations = Float32[Float32(e[3] * S_TO_MS) for e in elements]
-    offsets = cumsum(durations)
-    onsets = [0.0f0; offsets[1:(end - 1)]]
+    durations = Float64[e[3] * S_TO_MS for e in elements]
+    offsets = _cumulative_ms(durations)
+    onsets = _onsets_from_ends(offsets)
 
     sequence = Matrix{Any}(undef, 6, length(elements))
     sequence[1, :] .= words
@@ -285,7 +294,7 @@ function to_sequence(trans::Transcriptions{Float64}; tail::Real = 0.0)
         sums[p] = get(sums, p, 0.0) + d
         counts[p] = get(counts, p, 0) + 1
     end
-    ph_duration = Dict{Symbol,Float32}(p => Float32(sums[p] / counts[p]) for p in keys(sums))
+    ph_duration = Dict{Symbol,Float32}(p => Float32(sums[p] / counts[p]) for p in keys(sums))   # informational
 
     collisions = intersect(all_words, all_phonemes)
     isempty(collisions) || @warn "to_sequence: words spelled like phone labels resolve to the phone " *

@@ -29,6 +29,7 @@ DATA_PATH = joinpath(@__DIR__, "..", "data")
 @assert isdir(DATA_PATH) "Data directory not found at $DATA_PATH. Please ensure the data directory exists and contains the necessary files."
 
 ## Functions to generate sequences of words and phonemes
+include("stimuli/sequence/timing.jl")
 include("stimuli/sequence/stimuli.jl")
 include("stimuli/sequence/sequence.jl")
 include("stimuli/sequence/sequence_generators.jl")

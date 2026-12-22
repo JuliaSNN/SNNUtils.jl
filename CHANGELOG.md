@@ -1,5 +1,36 @@
 # SNNUtils changelog
 
+## Unreleased
+
+Bugfixes (results change for sequences and stimuli that reach a few hundred seconds).
+
+- **Positions of the elements of a sequence.** `sign_intervals` added the element durations in `Float32`, and
+  `generate_sequence`, `to_sequence` and `sequence_end` did the same for onsets, offsets and total length, so the stimulus
+  windows and the decoding times drifted from the intended grid. With 62.3 ms phonemes the end of a `sign_intervals`
+  interval is 59 ms late at 600 s and 696 ms early at 2100 s, and wrong by more than half a step (0.05 ms at
+  `dt = 0.1 ms`, 0.0625 ms at `0.125 ms`) from 23 s (13 s for 33.3 ms phonemes); the onsets and offsets of the sequence
+  matrix are wrong by that much from 45 s. With integer or dyadic durations (50 ms, 12.5 ms) the sums are exact until they reach 2^23 to 2^25 ms (2.3 to 9.3 h),
+  and `sign_intervals` is 35 min off after 24 h of 50 ms elements. Durations are now summed in `Float64` (compensated
+  sum), and a `Float32` duration is read as the decimal that was written (`62.3f0` is `62.3`).
+- **Spike times and intervals of SpikeTimit stimuli.** `spiketime_parameter`, `ms_intervals` and `label_intervals` rounded
+  times to `Float32`, which is coarser than 0.1 ms beyond 2^20 ms (1049 s) and than 0.25 ms beyond 2^21 ms: at 2100 s,
+  50 to 60 % of the spike times (at `dt = 0.125` and `0.1 ms`) moved by more than half a step. They keep `Float64`.
+- `seq_bioseq` adds the epoch durations in `Float64`; the epoch boundaries and the sample times of
+  `store_activity_data` are `Float64`.
+
+Changed (types).
+
+- `sign_intervals`, `all_intervals`, `ms_intervals`, `label_intervals` return `Vector{Vector{Float64}}`; the duration, onset and
+  offset rows of `generate_sequence` / `to_sequence`, `sequence_end` and the `timestamps` of `seq_bioseq` are `Float64`;
+  `spiketime_parameter` returns a `SpikeTimeStimulusParameter{Vector{Float64},Vector{Int}}` (built with the keyword constructor
+  and `delay` added in `Float64`). `to_snn_spiketimes` still returns the `Float32` `Spiketimes`.
+- `merge_intervals`, `time_in_interval` and `start_interval` accept `Float32` and `Float64` intervals (`merge_intervals`
+  returns the element type of its input).
+- The keys of the `labels.h5` written by `store_activity_data` are the onsets rounded to 6 decimals.
+
+Works with SNNModels 2.6.2, whose `SpikeTimeStimulus` and `PoissonInterval` accept `Float64` lists (`PoissonInterval` converts the intervals to
+`Float32`), and with versions that keep `Float64` times.
+
 ## 1.1.0
 
 New submodule `SNNUtils.SpikeTimit` (`using SNNUtils.SpikeTimit`): reader of the Spike TIMIT corpus,

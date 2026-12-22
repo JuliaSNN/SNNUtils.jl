@@ -94,7 +94,7 @@ located in the phoneme stream, and every element lasts `ph_duration`.
 # Returns
 The lexicon of [`bioseq_lexicon`](@ref) extended with `sequence` (a `3 x L` matrix: words,
 phonemes, durations), `line_id = (phonemes = 2, words = 1, duration = 3)` and `timestamps` (the
-duration of each epoch in ms). `kwargs` are passed to `bioseq_lexicon` (e.g. `duration`).
+duration of each epoch in ms, `Float64`). `kwargs` are passed to `bioseq_lexicon` (e.g. `duration`).
 """
 function seq_bioseq(; experiment, stage::String, kwargs...)
     lexicon = bioseq_lexicon(experiment = experiment; kwargs...)
@@ -122,7 +122,7 @@ function seq_bioseq(; experiment, stage::String, kwargs...)
         end
     end
     sequence[3, :] .= ph_duration
-    epoch_timestamps = items_in_epochs .* ph_duration
+    epoch_timestamps = items_in_epochs .* _ms(ph_duration)   # Float64 ms: epochs add up in Float64
 
     line_id = (phonemes = 2, words = 1, duration = 3)
     sequence = (;
@@ -247,7 +247,7 @@ function store_labels(_root, stim, sequence, targets)
     end
     iid = sort(1:length(stim_id), by = x->stim_time[x])
     for (k, t) in zip(stim_id[iid], stim_time[iid])
-        labels[string(t)] = string(k)
+        labels[string(round(t; digits = 6))] = string(k)   # Float64 sums: drop the rounding noise (186.89999999999998)
     end
     DrWatson.save(joinpath(folder, "labels.h5"), labels)
     return labels
@@ -282,10 +282,10 @@ function store_activity_data(_root::String, stage::String, sequence, model; targ
 
     # Membrane traces
     membrane, r_t = SNNModels.record(model.pop.E, :v_s, range = true)
-    epoch_extrema =
-        cumsum([0, sequence.timestamps...]) |>
-        x -> [(x[n], (x[n+1])) for n = 1:(length(x)-1)]
-    @unpack ph_duration = sequence
+    epoch_ends = _cumulative_ms(sequence.timestamps)
+    epoch_starts = _onsets_from_ends(epoch_ends)
+    epoch_extrema = collect(zip(epoch_starts, epoch_ends))
+    ph_duration = _ms(sequence.ph_duration)
     for epoch in eachindex(epoch_extrema)
         _start, _end = epoch_extrema[epoch]
         offset = (_start+ph_duration):ph_duration:(_end-ph_duration)
