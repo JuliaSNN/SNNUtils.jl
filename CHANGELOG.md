@@ -15,6 +15,10 @@ Bugfixes (results change for sequences and stimuli that reach a few hundred seco
 - **Spike times and intervals of SpikeTimit stimuli.** `spiketime_parameter`, `ms_intervals` and `label_intervals` rounded
   times to `Float32`, which is coarser than 0.1 ms beyond 2^20 ms (1049 s) and than 0.25 ms beyond 2^21 ms: at 2100 s,
   50 to 60 % of the spike times (at `dt = 0.125` and `0.1 ms`) moved by more than half a step. They keep `Float64`.
+- `score_spikes` bins the spikes of the population (`bin_spiketimes(pop; interval)`), which uses the exact times when SNNModels
+  records spikes in `Float64`; with `Float32` times 0.3 % of the spikes fall in the wrong 10 ms bin at 600 s, 1.1 % at 2100 s,
+  4.9 % at 3 h and 50 % at 24 h (unchanged with SNNModels 2.6.2, whose spike record is `Float32`). The bin edges and the decoding
+  times are `Float64`.
 - `seq_bioseq` adds the epoch durations in `Float64`; the epoch boundaries and the sample times of
   `store_activity_data` are `Float64`.
 
