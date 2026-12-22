@@ -1,6 +1,8 @@
 # SNNUtils changelog
 
-## Unreleased
+## 1.2.0
+
+Requires SNNModels 2.6.3.
 
 Bugfixes (results change for sequences and stimuli that reach a few hundred seconds).
 

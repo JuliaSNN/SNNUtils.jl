@@ -1,6 +1,6 @@
 name = "SNNUtils"
 uuid = "df079cdf-2344-43fe-90b5-fc41d8d26db7"
-version = "1.1.0"
+version = "1.2.0"
 authors = ["alequa <alessio.quaresima@pasteur.fr>"]
 
 [deps]
@@ -49,7 +49,7 @@ MultivariateStats = "0.10"
 NPZ = "0.4"
 Parameters = "0.12"
 Random = "1.11"
-SNNModels = "2"
+SNNModels = "2.6.3"
 StatisticalMeasures = "0.1, 0.3"
 Statistics = "1.11"
 StatsBase = "0.34"
