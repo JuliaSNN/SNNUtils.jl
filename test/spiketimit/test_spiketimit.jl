@@ -626,10 +626,10 @@ seconds(records) = [(parse(Int, string(a)) / 16000.0, parse(Int, string(b)) / 16
     @testset "to_snn_spiketimes" begin
         st = deepcopy(bae1)
         r = to_snn_spiketimes(st)
-        @test r isa SNNModels.Spiketimes && r isa Vector{Vector{Float32}}
-        @test r == [Float32[Float32(t * 1000.0) for t in ch] for ch in bae1]
+        @test r isa SNNModels.Spiketimes && r isa Vector{Vector{Float64}}
+        @test r == [Float64[t * 1000.0 for t in ch] for ch in bae1]
         @test st == bae1
-        @test to_snn_spiketimes([[0.5, 0.25]]) == [Float32[500, 250]]          # order kept
+        @test to_snn_spiketimes([[0.5, 0.25]]) == [Float64[500, 250]]          # order kept
     end
 
     pairs_of(p) = sort(collect(zip(p.spiketimes, p.neurons)))

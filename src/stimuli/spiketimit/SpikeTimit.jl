@@ -17,9 +17,9 @@ Workflow: [`create_dataset`](@ref) -> [`find_word`](@ref) / [`select_words`](@re
 # Units
 - Data functions use `Float64` SECONDS: transcription times are sample indices divided by
   `SpikeTimitConfig().sr` (16 kHz); spike trains are [`SpikeTrains{Float64}`](@ref SpikeTrains).
-- Conversion functions return MILLISECONDS: [`to_snn_spiketimes`](@ref) gives the `Float32`
-  `SNNModels.Spiketimes` format; [`spiketime_parameter`](@ref), [`ms_intervals`](@ref),
-  [`label_intervals`](@ref) and [`to_sequence`](@ref) give `Float64`, so that times beyond 2^20 ms
+- Conversion functions return MILLISECONDS: [`to_snn_spiketimes`](@ref) gives the `Float64`
+  `SNNModels.Spiketimes` format, like [`spiketime_parameter`](@ref), [`ms_intervals`](@ref),
+  [`label_intervals`](@ref) and [`to_sequence`](@ref), so that times beyond 2^20 ms
   keep their 0.1 ms resolution.
 - [`transcriptions_dt`](@ref) and [`ft_dt`](@ref) return integer time steps (`dt` in ms).
 

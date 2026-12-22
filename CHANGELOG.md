@@ -27,7 +27,7 @@ Changed (types).
 - `sign_intervals`, `all_intervals`, `ms_intervals`, `label_intervals` return `Vector{Vector{Float64}}`; the duration, onset and
   offset rows of `generate_sequence` / `to_sequence`, `sequence_end` and the `timestamps` of `seq_bioseq` are `Float64`;
   `spiketime_parameter` returns a `SpikeTimeStimulusParameter{Vector{Float64},Vector{Int}}` (built with the keyword constructor
-  and `delay` added in `Float64`). `to_snn_spiketimes` still returns the `Float32` `Spiketimes`.
+  and `delay` added in `Float64`). `to_snn_spiketimes` returns `Vector{Vector{Float64}}` (it was `Float32`); `isa SNNModels.Spiketimes` needs SNNModels 2.6.3.
 - `merge_intervals`, `time_in_interval` and `start_interval` accept `Float32` and `Float64` intervals (`merge_intervals`
   returns the element type of its input).
 - The keys of the `labels.h5` written by `store_activity_data` are the onsets rounded to 6 decimals.

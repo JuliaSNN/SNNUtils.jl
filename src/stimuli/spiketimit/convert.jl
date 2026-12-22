@@ -1,11 +1,11 @@
 # Conversion of SpikeTimit data (Float64, s) to SNNModels stimuli and SNNUtils sequences
-# (Float64, ms; `to_snn_spiketimes` gives the Float32 `Spiketimes` format of SNNModels).
+# (Float64, ms; `to_snn_spiketimes` gives the `Float64` `Spiketimes` format of SNNModels).
 
 """
     to_snn_spiketimes(st) -> SNNModels.Spiketimes
 
-Convert spike trains from seconds to the SNNModels format `Vector{Vector{Float32}}` in
-milliseconds (`Float32(t * 1000)`). Channel order and spike order are kept; `st` is not
+Convert spike trains from seconds to the SNNModels format `Vector{Vector{Float64}}` in
+milliseconds (`t * 1000.0`, computed in `Float64`). Channel order and spike order are kept; `st` is not
 modified. Use it to plot SpikeTimit spikes with `SNNPlots.raster`.
 
 # Examples
@@ -13,7 +13,7 @@ modified. Use it to plot SpikeTimit spikes with `SNNPlots.raster`.
 julia> using SNNUtils.SpikeTimit
 
 julia> to_snn_spiketimes([[0.5, 0.25], Float64[]])
-2-element Vector{Vector{Float32}}:
+2-element Vector{Vector{Float64}}:
  [500.0, 250.0]
  []
 ```
@@ -21,7 +21,7 @@ julia> to_snn_spiketimes([[0.5, 0.25], Float64[]])
 See also [`spiketime_parameter`](@ref).
 """
 function to_snn_spiketimes(st::_Sample)
-    return Vector{Float32}[Float32[Float32(t * S_TO_MS) for t in channel] for channel in st]
+    return Vector{Float64}[Float64[t * S_TO_MS for t in channel] for channel in st]
 end
 
 """

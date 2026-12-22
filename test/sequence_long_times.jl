@@ -82,8 +82,9 @@ end
     @test only(ms_intervals(t))[1] ≈ 86400000.1 atol = 1e-6
     @test only(label_intervals(t, "that"))[2] ≈ 86400250.3 atol = 1e-6
 
-    # the format of to_snn_spiketimes is the Float32 Spiketimes of SNNModels
+    # the format of to_snn_spiketimes is the Float64 Spiketimes of SNNModels; the 24 h spike keeps its value
     @test to_snn_spiketimes(train) isa SNNModels.Spiketimes
+    @test only(to_snn_spiketimes(train)[1]) ≈ 86400000.3 atol = 1e-6
 
     # to_sequence: onsets of 24 h of 100 ms words add up exactly
     n_words = 864_000                       # 24 h of 100 ms words, no gap

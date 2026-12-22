@@ -3,7 +3,7 @@
 
 Spike trains of one sample: `st[c]` holds the spike times of input channel (neuron) `c`. In
 SpikeTimit `T = Float64` and the times are in seconds. Not to be confused with
-`SNNModels.Spiketimes` (`Vector{Vector{Float32}}`, ms); convert with [`to_snn_spiketimes`](@ref).
+`SNNModels.Spiketimes` (`Vector{Vector{Float64}}`, ms); convert with [`to_snn_spiketimes`](@ref).
 """
 const SpikeTrains{T} = Vector{Vector{T}}
 
