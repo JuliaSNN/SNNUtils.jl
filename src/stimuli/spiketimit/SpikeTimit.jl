@@ -17,9 +17,10 @@ Workflow: [`create_dataset`](@ref) -> [`find_word`](@ref) / [`select_words`](@re
 # Units
 - Data functions use `Float64` SECONDS: transcription times are sample indices divided by
   `SpikeTimitConfig().sr` (16 kHz); spike trains are [`SpikeTrains{Float64}`](@ref SpikeTrains).
-- Conversion functions ([`to_snn_spiketimes`](@ref), [`spiketime_parameter`](@ref),
-  [`ms_intervals`](@ref), [`label_intervals`](@ref), [`to_sequence`](@ref)) return `Float32`
-  MILLISECONDS, the SNNModels convention.
+- Conversion functions return MILLISECONDS: [`to_snn_spiketimes`](@ref) gives the `Float64`
+  `SNNModels.Spiketimes` format, like [`spiketime_parameter`](@ref), [`ms_intervals`](@ref),
+  [`label_intervals`](@ref) and [`to_sequence`](@ref), so that times beyond 2^20 ms
+  keep their 0.1 ms resolution.
 - [`transcriptions_dt`](@ref) and [`ft_dt`](@ref) return integer time steps (`dt` in ms).
 
 # [DEPRECATED] Python TIMIT tools
@@ -33,7 +34,7 @@ The last copy of the tools is the folder `TIMIT_loader/` of the (archived) Spike
 SNNUtils generates synthetic word/phoneme sequences (`generate_sequence`) and drives stimuli
 locked to their intervals (`sign_intervals`, `update_stimuli!`). [`to_sequence`](@ref) builds a
 sequence with the same fields from real TIMIT timing, so those functions work unchanged on
-speech; [`label_intervals`](@ref) gives the same `Vector{Vector{Float32}}` interval format.
+speech; [`label_intervals`](@ref) gives the same `Vector{Vector{Float64}}` interval format.
 
 The names are exported by `SpikeTimit` only: use `using SNNUtils.SpikeTimit`.
 """
@@ -44,6 +45,7 @@ using NPZ
 using Random
 import StatsBase
 import SNNModels
+import ..SNNUtils: _ms, _cumulative_ms, _onsets_from_ends   # Float64 time sums, see sequence/timing.jl
 
 export SpikeTimitConfig, dataset_path
 export SpikeEncoding, BAE, Cochlea, encoding

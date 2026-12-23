@@ -309,11 +309,13 @@ function score_spikes(
 
     confusion_matrix = zeros(Float32, length(word_assemblies), length(word_assemblies))
     activity_matrix = zeros(Float32, length(word_assemblies), length(word_assemblies))
-    _spikes = spiketimes(model.pop[pop])
     # bin_spiketimes returns the left bin edges r; bins with r < t_end lie inside the window
     max_delay = isnothing(delay) ? 100ms : max(delay, 0)
     t_max = maximum(offset_times) + max_delay + window
-    spike_count, r = bin_spiketimes(_spikes, interval = 0:10ms:t_max)
+    # the population method bins the exact spike times when SNNModels records them in Float64
+    # (a Float32 time is rounded to 0.25 ms at 2100 s and to 8 ms at 24 h, i.e. 1 % of the spikes
+    # of 10 ms bins fall in the neighbouring bin at 2100 s)
+    spike_count, r = bin_spiketimes(model.pop[pop], interval = 0:10ms:t_max)
 
     function _score(delay, test_interval = 0:window)
         predicted = Symbol[]
