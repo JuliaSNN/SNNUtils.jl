@@ -626,26 +626,26 @@ seconds(records) = [(parse(Int, string(a)) / 16000.0, parse(Int, string(b)) / 16
     @testset "to_snn_spiketimes" begin
         st = deepcopy(bae1)
         r = to_snn_spiketimes(st)
-        @test r isa SNNModels.Spiketimes && r isa Vector{Vector{Float32}}
-        @test r == [Float32[Float32(t * 1000.0) for t in ch] for ch in bae1]
+        @test r isa SNNModels.Spiketimes && r isa Vector{Vector{Float64}}
+        @test r == [Float64[t * 1000.0 for t in ch] for ch in bae1]
         @test st == bae1
-        @test to_snn_spiketimes([[0.5, 0.25]]) == [Float32[500, 250]]          # order kept
+        @test to_snn_spiketimes([[0.5, 0.25]]) == [Float64[500, 250]]          # order kept
     end
 
     pairs_of(p) = sort(collect(zip(p.spiketimes, p.neurons)))
     @testset "spiketime_parameter" begin
         p = spiketime_parameter(coch1)
-        @test p isa SNNModels.SpikeTimeStimulusParameter{Vector{Float32},Vector{Int}}
+        @test p isa SNNModels.SpikeTimeStimulusParameter{Vector{Float64},Vector{Int}}   # Float64: no rounding beyond 2^20 ms
         @test issorted(p.spiketimes)
-        @test pairs_of(p) == sort([(Float32(t * 1000), c) for (c, ch) in enumerate(coch1) for t in ch])
+        @test pairs_of(p) == sort([(t * 1000, c) for (c, ch) in enumerate(coch1) for t in ch])
         o, _ = get_ordered_spikes(wi; silence_time = 0.1, shift = 0.2, ids = [1, 2, 5])
         p2 = spiketime_parameter(o)
-        @test p2 isa SNNModels.SpikeTimeStimulusParameter{Vector{Float32},Vector{Int}}
+        @test p2 isa SNNModels.SpikeTimeStimulusParameter{Vector{Float64},Vector{Int}}
         @test issorted(p2.spiketimes)
-        @test pairs_of(p2) == sort([(Float32(t * 1000), n) for (t, ns) in zip(o.ft, o.neurons) for n in ns])
+        @test pairs_of(p2) == sort([(t * 1000, n) for (t, ns) in zip(o.ft, o.neurons) for n in ns])
         @test pairs_of(spiketime_parameter(spiketimes2sequence(coch1))) == pairs_of(p)
-        @test spiketime_parameter(coch1; delay = 10.0).spiketimes == p.spiketimes .+ 10.0f0
-        @test spiketime_parameter(o; delay = 5).spiketimes == p2.spiketimes .+ 5.0f0
+        @test spiketime_parameter(coch1; delay = 10.0).spiketimes == p.spiketimes .+ 10.0
+        @test spiketime_parameter(o; delay = 5).spiketimes == p2.spiketimes .+ 5.0
         @test_throws ArgumentError spiketime_parameter((ft = [0.1], neurons = [[-1]]))
         @test_throws ArgumentError spiketime_parameter((ft = [0.1], neurons = [[0]]))
         # smoke test: all spikes are delivered by a SpikeTimeStimulus
@@ -659,14 +659,14 @@ seconds(records) = [(parse(Int, string(a)) / 16000.0, parse(Int, string(b)) / 16
 
     @testset "ms_intervals / label_intervals" begin
         t = df.words[3]                                # that, had, that
-        @test ms_intervals(t) == [Float32[Float32(a * 1000), Float32(b * 1000)] for (a, b) in t.intervals]
-        @test ms_intervals(t) isa Vector{Vector{Float32}}
+        @test ms_intervals(t) == [[a * 1000, b * 1000] for (a, b) in t.intervals]
+        @test ms_intervals(t) isa Vector{Vector{Float64}}
         that = label_intervals(t, "that")
-        @test that == [Float32[100, 300], Float32[500, 700]]
-        @test that == [Float32[Float32(a * 1000), Float32(b * 1000)] for (a, b) in t.intervals[[1, 3]]]
+        @test that ≈ [[100, 300], [500, 700]]
+        @test that == [[a * 1000, b * 1000] for (a, b) in t.intervals[[1, 3]]]
         @test label_intervals(t, :that) == that
-        @test label_intervals(t, "absent") == Vector{Float32}[]
-        @test label_intervals(t, "absent") isa Vector{Vector{Float32}}
+        @test label_intervals(t, "absent") == Vector{Float64}[]
+        @test label_intervals(t, "absent") isa Vector{Vector{Float64}}
     end
 
     @testset "to_sequence" begin
@@ -699,7 +699,7 @@ seconds(records) = [(parse(Int, string(a)) / 16000.0, parse(Int, string(b)) / 16
         @test :w_that in SNNUtils.stimuli_names(seq).words && :p_dh in SNNUtils.stimuli_names(seq).phonemes
         S = seq.sequence
         @test S[5, 1] == 0.0f0 && S[6, end] ≈ sum(S[3, :]) && all(S[5, 2:end] .== S[6, 1:(end - 1)])
-        @test all(x -> x isa Float32, S[3, :]) && all(x -> x isa Float32, S[5, :])
+        @test all(x -> x isa Float64, S[3, :]) && all(x -> x isa Float64, S[5, :])   # Float64 sums
         # type row: one run per presentation, :onset first, :offset last
         runs = Tuple{Int,Int}[]
         i = 1
@@ -725,7 +725,7 @@ seconds(records) = [(parse(Int, string(a)) / 16000.0, parse(Int, string(b)) / 16
         seq2 = to_sequence(t2)
         @test count(==(:onset), seq2.sequence[4, :]) == 2
         @test seq2.sequence[1, :] == [:_, :that, :that, :that, :_, :that, :that, :that, :_]
-        @test seq2.sequence[3, 5] == 0.0f0 && seq2.sequence[3, end] == 0.0f0
+        @test seq2.sequence[3, 5] == 0.0 && seq2.sequence[3, end] == 0.0
         # update_stimuli! accepts the sequence
         E = SNNModels.IF(N = 10)
         stim = SNNUtils.step_input(; inputs = SNNUtils.stimuli_names(seq).all, network = (pop = (Exc = E,),),
@@ -737,7 +737,7 @@ seconds(records) = [(parse(Int, string(a)) / 16000.0, parse(Int, string(b)) / 16
         sg = to_sequence(tg; tail = 0.05).sequence
         @test sg[1, :] == [:_, :w, :w, :w, :w, :w, :_]
         @test sg[2, :] == [:_, :_, :a, :_, :b, :_, :_]
-        @test isapprox(collect(sg[3, :]), Float32[100, 50, 50, 50, 50, 100, 50]; atol = 1e-3)
+        @test isapprox(collect(sg[3, :]), Float64[100, 50, 50, 50, 50, 100, 50]; atol = 1e-3)
         # errors
         bad(w, p) = (words = Transcription(w, fill("x", length(w))), phones = Transcription(p, fill("p", length(p))))
         @test_throws ArgumentError to_sequence(bad([(0.0, 0.1)], [(0.05, 0.15)]))              # phone crosses the offset

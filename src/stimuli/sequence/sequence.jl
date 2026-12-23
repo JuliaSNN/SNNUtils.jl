@@ -70,6 +70,10 @@ the beginning and at the end. Rows (see `line_id`):
 5. `onset`: start time (ms) of the element;
 6. `offset`: end time (ms) of the element.
 
+Durations, onsets and offsets are stored as `Float64`; the onset of an element is the sum of the
+durations before it, accumulated in `Float64`. A `Float32` duration is read as the decimal that
+was written (`62.3f0` is `62.3`).
+
 # Returns
 The lexicon `NamedTuple` extended with `sequence` (the matrix above) and
 `line_id = (words = 1, phonemes = 2, duration = 3, type = 4, onset = 5, offset = 6)`.
@@ -108,15 +112,15 @@ function generate_sequence(
     sequence = Matrix{Any}(fill(silence, 6, seq_length+2))
     sequence[word_line, 1] = silence
     sequence[phoneme_line, 1] = silence
-    sequence[duration_line, 1] = ph_duration[silence]
+    sequence[duration_line, 1] = _ms(ph_duration[silence])
     for (n, (w, p)) in enumerate(zip(words, phonemes))
         sequence[word_line, 1+n] = w
         sequence[phoneme_line, 1+n] = p
-        sequence[duration_line, 1+n] = ph_duration[p]
+        sequence[duration_line, 1+n] = _ms(ph_duration[p])
     end
     sequence[word_line, end] = silence
     sequence[phoneme_line, end] = silence
-    sequence[duration_line, end] = ph_duration[silence]
+    sequence[duration_line, end] = _ms(ph_duration[silence])
 
     sequence[type_line, :] .= :silence
     n = 2
@@ -139,8 +143,10 @@ function generate_sequence(
     end
 
 
-    sequence[5, :] .= [0ms, cumsum(sequence[3, 1:end])[1:end-1]...]
-    sequence[6, :] .= [cumsum(sequence[3, 1:end])...]
+    ## onsets and offsets are cumulative sums of the durations, taken in Float64
+    ends = _cumulative_ms(sequence[duration_line, :])
+    sequence[onset_line, :] .= _onsets_from_ends(ends)
+    sequence[offset_line, :] .= ends
 
     line_id = (words = 1, phonemes = 2, duration = 3, type = 4, onset = 5, offset = 6)
     sequence = (; lexicon..., sequence = sequence, line_id = line_id)
@@ -159,7 +165,8 @@ adjacent intervals per presentation (see [`merge_intervals`](@ref)). Throws an e
 neither a word nor a phoneme of the lexicon.
 
 # Returns
-`Vector{Vector{Float32}}` of `[start, end]` intervals in ms.
+`Vector{Vector{Float64}}` of `[start, end]` intervals in ms. The start of an interval is the sum of
+the durations before it, accumulated in `Float64`.
 
 # Example
 ```julia
@@ -187,22 +194,16 @@ function sign_intervals(sign::Symbol, sequence)
     end
 
     ## Find the intervals where the sign is present
-    intervals = Vector{Vector{Float32}}()
+    intervals = Vector{Vector{Float64}}()
 
     my_seq = sequence[sign_line_id, :]
-    time_counter = 0
+    ends = _cumulative_ms(sequence[line_id.duration, :])
+    starts = _onsets_from_ends(ends)
     for i in eachindex(my_seq)
-        interval_start = time_counter
-        if my_seq[i] == sign
-            interval_end = time_counter + sequence[line_id.duration, i]
-        else
-            interval_end = time_counter
+        # an element of zero duration gives no interval
+        if my_seq[i] == sign && ends[i] > starts[i]
+            push!(intervals, [starts[i], ends[i]])
         end
-        if interval_end > interval_start
-            interval = [interval_start, interval_end]
-            push!(intervals, interval)
-        end
-        time_counter += sequence[line_id.duration, i]
     end
     # while !isnothing(_end)  || !isnothing(_start)
     #     _start = findfirst(x -> x == sign, my_seq[_end:end])
@@ -220,10 +221,11 @@ end
 
 
 """
-    merge_intervals(intervals::Vector{Vector{Float32}}, skip = nothing)
+    merge_intervals(intervals, skip = nothing)
 
 Merge consecutive intervals that touch (`end` of one equal to `start` of the next) into a single
-interval. `skip` is unused.
+interval. `intervals` is a vector of `[start, end]` vectors of any real type; the result has the
+same element type. `skip` is unused.
 
 `merge_intervals([[0, 1], [3, 4], [5, 6]])` returns the three intervals. (Up to SNNUtils 0.2.9
 the last interval was dropped when it did not touch the previous one.)
@@ -234,8 +236,8 @@ using SNNUtils
 merge_intervals([[0f0, 1f0], [1f0, 2f0]])   # [[0.0, 2.0]]
 ```
 """
-function merge_intervals(intervals::Vector{Vector{Float32}}, skip=nothing)
-    merged_intervals = Vector{Vector{Float32}}()
+function merge_intervals(intervals::AbstractVector{<:AbstractVector{<:Real}}, skip=nothing)
+    merged_intervals = Vector{Vector{eltype(eltype(intervals))}}()
     all_intervals = length(intervals)
     all_intervals == 0 && return merged_intervals
 
@@ -275,16 +277,17 @@ For every symbol of the class `sym` (`:words` or `:phonemes`) and every interval
 interval, together with the symbol.
 
 # Returns
-`(offsets, ys)`: a `Vector{Vector{Float32}}` of windows and the `Vector{Symbol}` of the
+`(offsets, ys)`: a `Vector{Vector{Float64}}` of windows and the `Vector{Symbol}` of the
 corresponding symbols, grouped by symbol.
 """
 function all_intervals(sym::Symbol, sequence; interval::Vector = [-50ms, 100ms])
-    offsets = Vector{Vector{Float32}}()
+    offsets = Vector{Vector{Float64}}()
     ys = Vector{Symbol}()
     symbols = getfield(sequence.symbols, sym)
+    window = _ms.(interval)
     for word in symbols
         for myinterval in sign_intervals(word, sequence)
-            offset = myinterval[end] .+ interval
+            offset = myinterval[end] .+ window
             push!(offsets, offset)
             push!(ys, word)
         end
@@ -297,21 +300,21 @@ end
 """
     sequence_end(seq)
 
-Return the total duration of the sequence in ms, i.e. the sum of the `duration` row of
+Return the total duration of the sequence in ms (`Float64`), i.e. the sum of the `duration` row of
 `seq.sequence`.
 """
 function sequence_end(seq)
     @unpack line_id, sequence = seq
-    return sum(sequence[line_id.duration, :])
+    return sum(_ms, sequence[line_id.duration, :])
 end
 
 """
-    time_in_interval(x::Float32, intervals::Vector{Vector{Float32}})
+    time_in_interval(x::Real, intervals)
 
 Return `true` if `interval[1] <= x <= interval[2]` for at least one interval (bounds included),
 `false` otherwise.
 """
-function time_in_interval(x::Float32, intervals::Vector{Vector{Float32}})
+function time_in_interval(x::Real, intervals::AbstractVector{<:AbstractVector{<:Real}})
     for interval in intervals
         if x >= interval[1] && x <= interval[2]
             return true
@@ -321,12 +324,12 @@ function time_in_interval(x::Float32, intervals::Vector{Vector{Float32}})
 end
 
 """
-    start_interval(x::Float32, intervals::Vector{Vector{Float32}})
+    start_interval(x::Real, intervals)
 
 Return the start of the first interval that contains `x` (bounds included), or `-1` if `x` is in
 none of the intervals.
 """
-function start_interval(x::Float32, intervals::Vector{Vector{Float32}})
+function start_interval(x::Real, intervals::AbstractVector{<:AbstractVector{<:Real}})
     for interval in intervals
         if x >= interval[1] && x <= interval[2]
             return interval[1]
